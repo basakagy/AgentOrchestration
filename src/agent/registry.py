@@ -1,10 +1,13 @@
 """Agent Registry — Manages agent lifecycle and metadata."""
 
+import hashlib
 import json
 import time
 import uuid
 from enum import Enum
 from typing import Any, Dict, List, Optional
+
+from src.common.errors import AgentNotFoundError, PreconditionFailedError
 
 
 class AgentStatus(Enum):
@@ -21,6 +24,79 @@ class AgentRegistry:
         self.storage_backend = storage_backend
         self._agents: Dict[str, Dict[str, Any]] = {}
         self._index: Dict[str, List[str]] = {}
+        self._etag_counter: Dict[str, int] = {}
+
+    def _generate_etag(self, agent_id: str) -> str:
+        """Generate a strong ETag from version and update timestamp."""
+        agent = self._agents.get(agent_id)
+        if not agent:
+            return f'"{uuid.uuid4().hex}"'
+        version = agent.get("version", "1.0.0")
+        updated_at = agent.get("updated_at", time.time())
+        counter = self._etag_counter.get(agent_id, 0)
+        raw = f"{version}:{updated_at}:{counter}"
+        # Use hash for compact, deterministic ETag
+        etag = hashlib.md5(raw.encode()).hexdigest()
+        return f'"{etag}"'
+
+    def get_etag(self, agent_id: str) -> Optional[str]:
+        """Get the current ETag for an agent, or None if not found."""
+        if agent_id not in self._agents:
+            return None
+        return self._generate_etag(agent_id)
+
+    def update_config(
+        self, agent_id: str, config_updates: Dict[str, Any],
+        if_match: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Update agent config with optimistic concurrency control.
+        
+        Args:
+            agent_id: The agent to update.
+            config_updates: New config values to merge.
+            if_match: Expected ETag from If-Match header (without quotes).
+            
+        Returns:
+            Updated agent dict on success.
+            
+        Raises:
+            AgentNotFoundError: If agent doesn't exist.
+            PreconditionFailedError: If if_match doesn't match current ETag.
+        """
+        if agent_id not in self._agents:
+            raise AgentNotFoundError(agent_id)
+
+        current_etag = self._generate_etag(agent_id)
+
+        if if_match is not None:
+            # Normalize: strip outer quotes if present
+            provided_etag = if_match.strip().strip('"').strip("'")
+            current_etag_clean = current_etag.strip('"')
+            if provided_etag != current_etag_clean:
+                raise PreconditionFailedError(
+                    agent_id=agent_id,
+                    expected_etag=provided_etag,
+                    actual_etag=current_etag_clean,
+                )
+
+        # Perform the update
+        agent = self._agents[agent_id]
+        config = agent.get("config", {})
+        config.update(config_updates)
+        agent["config"] = config
+        agent["updated_at"] = time.time()
+        # Bump version
+        version_parts = agent["version"].split(".")
+        try:
+            version_parts[-1] = str(int(version_parts[-1]) + 1)
+        except (ValueError, IndexError):
+            version_parts = ["1", "0", "1"]
+        agent["version"] = ".".join(version_parts)
+        # Bump ETag counter for uniqueness
+        self._etag_counter[agent_id] = self._etag_counter.get(agent_id, 0) + 1
+
+        return agent.copy()
 
     def register(self, name: str, agent_type: str, config: Optional[Dict] = None) -> str:
         agent_id = str(uuid.uuid4())

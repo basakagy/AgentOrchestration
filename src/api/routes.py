@@ -1,9 +1,10 @@
 """API route definitions."""
 
-from fastapi import APIRouter, HTTPException, Depends
-from typing import List, Dict, Optional
+from fastapi import APIRouter, HTTPException, Depends, Header, Request
+from typing import List, Dict, Optional, Any
 
 from src.agent import AgentRegistry, AgentStatus
+from src.common.errors import AgentNotFoundError, PreconditionFailedError
 
 router = APIRouter()
 registry = AgentRegistry()
@@ -53,6 +54,42 @@ async def stop_agent(agent_id: str):
 @router.get("/agents/count")
 async def agent_count():
     return {"count": registry.count()}
+
+
+@router.patch("/agents/{agent_id}/config")
+async def update_agent_config(
+    agent_id: str,
+    config: Dict[str, Any],
+    request: Request,
+    if_match: Optional[str] = Header(None, alias="if-match"),
+):
+    """
+    Update agent configuration with optimistic concurrency control.
+    
+    Requires an If-Match header with the current ETag value.
+    Returns 412 Precondition Failed if the ETag doesn't match.
+    """
+    try:
+        result = registry.update_config(agent_id, config, if_match=if_match)
+        # Get the new ETag after update
+        new_etag = registry.get_etag(agent_id)
+        from fastapi.responses import JSONResponse
+        return JSONResponse(
+            content=result,
+            headers={"ETag": new_etag} if new_etag else {},
+        )
+    except AgentNotFoundError:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    except PreconditionFailedError as e:
+        raise HTTPException(
+            status_code=412,
+            detail={
+                "message": "Precondition failed",
+                "expected_etag": e.expected_etag,
+                "actual_etag": e.actual_etag,
+            },
+        )
+
 
 # 2019-03-18T11:10:18 update
 

@@ -41,6 +41,18 @@ class ResourceExhaustedError(AgentOrchestratorError):
     def __init__(self, resource: str):
         super().__init__(f"Resource exhausted: {resource}")
 
+
+class PreconditionFailedError(AgentOrchestratorError):
+    """Raised when an If-Match ETag precondition fails."""
+    def __init__(self, agent_id: str, expected_etag: str, actual_etag: str):
+        super().__init__(
+            f"Precondition failed for agent {agent_id}: "
+            f"expected ETag '{expected_etag}', current ETag '{actual_etag}'"
+        )
+        self.agent_id = agent_id
+        self.expected_etag = expected_etag
+        self.actual_etag = actual_etag
+
 # 2019-01-25T13:21:06 update
 
 # 2019-02-15T19:31:32 update
