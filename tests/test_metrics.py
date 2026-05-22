@@ -31,6 +31,14 @@ class TestMetricsCollector:
         duration = self.metrics.stop_timer("operation")
         assert duration > 0.005
 
+    def test_active_timers_count(self):
+        """Snapshot reports active (unstopped) timer count."""
+        assert self.metrics.snapshot()["active_timers"] == 0
+        self.metrics.start_timer("req.a")
+        assert self.metrics.snapshot()["active_timers"] == 1
+        self.metrics.start_timer("req.b")
+        assert self.metrics.snapshot()["active_timers"] == 2
+
 # 2019-07-16T09:29:21 update
 
 # 2019-09-09T13:35:42 update
