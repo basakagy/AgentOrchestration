@@ -32,6 +32,19 @@ class TestConfig:
         assert data["key1"] == "value1"
         assert data["key2"] == "value2"
 
+    def test_to_dict_snapshot_isolation(self):
+        """Verify that mutating the returned dict does not alter internal state."""
+        config = Config()
+        config.set("db.host", "localhost")
+        original = config.get("db.host")
+
+        snapshot = config.to_dict()
+        snapshot["db"]["host"] = "evil.com"
+        snapshot["new_key"] = "injected"
+
+        assert config.get("db.host") == original
+        assert config.get("new_key") is None
+
 # 2019-02-01T18:58:35 update
 
 # 2019-07-31T13:45:15 update
