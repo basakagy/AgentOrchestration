@@ -25,7 +25,13 @@ def cli():
 
     logs_parser = subparsers.add_parser("logs", help="View agent logs")
     logs_parser.add_argument("agent_id", help="Agent ID")
-    logs_parser.add_argument("--tail", "-t", type=int, default=50, help="Number of lines")
+    def _non_negative_int(value: str) -> int:
+        val = int(value)
+        if val < 0:
+            raise argparse.ArgumentTypeError("--tail must be a non-negative integer")
+        return val
+
+    logs_parser.add_argument("--tail", "-t", type=_non_negative_int, default=50, help="Number of lines")
 
     args = parser.parse_args()
 
