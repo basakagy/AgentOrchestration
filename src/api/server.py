@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
 from .routes import router
-from .middleware import AuthMiddleware, RateLimitMiddleware, LoggingMiddleware
+from .middleware import AuthMiddleware, RateLimitMiddleware, LoggingMiddleware, ExceptionHandlingMiddleware
 
 
 def create_app(config: Dict = None) -> FastAPI:
@@ -20,6 +20,7 @@ def create_app(config: Dict = None) -> FastAPI:
         redoc_url="/api/redoc",
     )
 
+    app.add_middleware(ExceptionHandlingMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
