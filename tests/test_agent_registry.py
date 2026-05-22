@@ -48,6 +48,17 @@ class TestAgentRegistry:
     def test_delete_nonexistent_agent(self):
         assert not self.registry.delete("nonexistent-id")
 
+    def test_register_duplicate_name_raises(self):
+        self.registry.register("dup-agent", "worker.processor")
+        with pytest.raises(ValueError, match="agent with name 'dup-agent' already exists"):
+            self.registry.register("dup-agent", "worker.analyzer")
+
+    def test_register_unique_names_succeeds(self):
+        id1 = self.registry.register("agent-a", "worker.processor")
+        id2 = self.registry.register("agent-b", "worker.analyzer")
+        assert id1 != id2
+        assert self.registry.count() == 2
+
 # 2019-01-23T10:28:57 update
 
 # 2019-01-28T18:15:57 update

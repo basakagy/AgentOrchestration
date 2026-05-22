@@ -23,6 +23,10 @@ class AgentRegistry:
         self._index: Dict[str, List[str]] = {}
 
     def register(self, name: str, agent_type: str, config: Optional[Dict] = None) -> str:
+        # Reject duplicate names
+        for agent in self._agents.values():
+            if agent["name"] == name:
+                raise ValueError(f"agent with name '{name}' already exists")
         agent_id = str(uuid.uuid4())
         timestamp = time.time()
         self._agents[agent_id] = {
